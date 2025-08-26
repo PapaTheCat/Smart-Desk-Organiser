@@ -1,0 +1,165 @@
+i2c:
+  sda: GPIO4
+  scl: GPIO5
+  scan: True
+
+time:
+  - platform: homeassistant
+    id: hass_time
+
+text_sensor:
+  - platform: template
+    name: FAN
+    id: multi_button
+    lambda: |-
+      return {"Waiting"};
+
+  - platform: template
+    name: LGT
+    id: multi_buttonb
+    lambda: |-
+      return {"Waiting"};
+
+  - platform: homeassistant
+    entity_id: sensor.outdoor_temperature_outdoor_temperature
+    id: outdoor
+  - platform: homeassistant
+    entity_id: sensor.dylans_temp_humi_temperature
+    id: dsybedroom
+  - platform: homeassistant
+    entity_id: sensor.dylans_temp_humi_humidity
+    id: dsybedroomhum
+  - platform: homeassistant
+    entity_id: weather.forecast_home
+    id: weather
+
+
+binary_sensor:
+
+  - platform: gpio
+    pin: 
+     number: GPIO12
+     mode: INPUT_PULLUP
+     inverted: true
+    name: "fan button"
+    internal: true
+   
+    filters:
+     delayed_on_off: 50 ms
+
+    on_multi_click:
+    
+     - timing:
+         - ON for at least 1s
+         - OFF for at least 1s
+       then:
+       - text_sensor.template.publish:
+             id: multi_button
+             state: "Long Press"
+       -  delay: 2 s
+       - text_sensor.template.publish:
+             id: multi_button
+             state: "Waiting"
+       
+     - timing:
+         - ON for at most 0.5s
+         - OFF for at least 1s
+       then:
+       - text_sensor.template.publish:
+             id: multi_button
+             state: "Short Press"
+       -  delay: 2 s
+       - text_sensor.template.publish:
+             id: multi_button
+             state: "Waiting"  
+
+  - platform: gpio
+    pin: 
+     number: GPIO14
+     mode: INPUT_PULLUP
+     inverted: true
+    name: "lgt button"
+    internal: true
+   
+    filters:
+     delayed_on_off: 50 ms
+
+    on_multi_click:
+    
+     - timing:
+         - ON for at least 1s
+         - OFF for at least 1s
+       then:
+       - text_sensor.template.publish:
+             id: multi_buttonb
+             state: "Long Press"
+       -  delay: 2 s
+       - text_sensor.template.publish:
+             id: multi_buttonb
+             state: "Waiting"
+       
+     - timing:
+         - ON for at most 0.5s
+         - OFF for at least 1s
+       then:
+       - text_sensor.template.publish:
+             id: multi_buttonb
+             state: "Short Press"
+       -  delay: 2 s
+       - text_sensor.template.publish:
+             id: multi_buttonb
+             state: "Waiting"  
+
+display:
+  - platform: lcd_pcf8574
+    dimensions: 16x2
+    address: 0x27
+    update_interval: 500ms
+    lambda: |-
+      // Center the time on the first line
+      char time_str[12];  // Buffer for time (e.g., "04:36:12 PM")
+      id(hass_time).now().strftime(time_str, sizeof(time_str), "%I:%M:%S %p");
+      int time_len = strlen(time_str);
+      int time_col = (16 - time_len) / 2;  // Center time
+      it.print(time_col, 0, time_str);
+
+      // Get seconds for cycling
+      float seconds = id(hass_time).now().timestamp % 86400;  // Seconds since midnight
+
+      // Line 2: Cycle through 5 states every 5 seconds
+      int cycle_line2 = ((int)seconds / 5) % 5;  // 5 states for line 2
+      char display_str[17];  // Buffer for display (max 16 chars + null)
+      if (cycle_line2 == 0) {
+        if (id(dsybedroom).state != "unknown" && id(dsybedroom).state != "") {
+          snprintf(display_str, sizeof(display_str), "Temp: %sC", id(dsybedroom).state.c_str());
+        } else {
+          snprintf(display_str, sizeof(display_str), "Temp: N/A");
+        }
+      } else if (cycle_line2 == 1) {
+        if (id(dsybedroomhum).state != "unknown" && id(dsybedroomhum).state != "") {
+          snprintf(display_str, sizeof(display_str), "Humidity: %s", id(dsybedroomhum).state.c_str());
+        } else {
+          snprintf(display_str, sizeof(display_str), "Humidity: N/A");
+        }
+      } else if (cycle_line2 == 2) {
+        if (id(outdoor).state != "unknown" && id(outdoor).state != "") {
+          snprintf(display_str, sizeof(display_str), "Out: %sC", id(outdoor).state.c_str());
+        } else {
+          snprintf(display_str, sizeof(display_str), "Out: N/A");
+        }
+      } else if (cycle_line2 == 3) {
+        if (id(weather).state != "unknown" && id(weather).state != "") {
+          snprintf(display_str, sizeof(display_str), "%s", id(weather).state.c_str());
+        } else {
+          snprintf(display_str, sizeof(display_str), "Weather: N/A");
+        }
+      } else {
+        // Display date in format "26 Aug 2025"
+        id(hass_time).now().strftime(display_str, sizeof(display_str), "%d %b %Y");
+      }
+
+      // Center the sensor string on the second line
+      int display_len = strlen(display_str);
+      int display_col = (16 - display_len) / 2;  // Center text
+      if (display_len > 16) display_len = 16;  // Truncate to fit LCD
+      it.print(display_col, 1, display_str);
