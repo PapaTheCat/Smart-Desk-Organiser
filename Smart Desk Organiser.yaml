@@ -1,3 +1,4 @@
+# After performing the initial setup of your D1 mini in esphome builder copy and paste the code below after 'captive_portal:'. You will have to edit my sensor names and id's to your own in esphome builder in HA
 i2c:
   sda: GPIO4
   scl: GPIO5
